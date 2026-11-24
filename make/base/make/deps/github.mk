@@ -1,7 +1,19 @@
+define github_latest_release
+curl -sSL https://api.github.com/repos/$(1)/releases/latest
+endef
+
+define github_jq_tag_name
+jq -r '.tag_name'
+endef
+
+define github_latest_tag
+$(call github_latest_release,$(1)) | $(github_jq_tag_name)
+endef
+
 define github_check_release_version
 cache="$$( mktemp )"
-result="$$( curl -sSL https://api.github.com/repos/$(1)/releases/latest > "$${cache}" )"
-latest="$$( jq -r '.tag_name' < "$${cache}" )"
+result="$$( $(call github_latest_release,$(1)) > "$${cache}" )"
+latest="$$( $(github_jq_tag_name) < "$${cache}" )"
 if [[ "$${latest}" == "$(2)" ]]; then
 	$(call message,✅,Repository $(hl)$(1)$(rs) is up to date with latest version $(hl)$${latest}$(rs))
 else
