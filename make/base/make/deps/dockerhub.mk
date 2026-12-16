@@ -1,7 +1,11 @@
 DOCKER_HUB_API_ENDPOINT	:= https://hub.docker.com/v2
 
+define dockerhub_curl_headers
+--header "Accept: application/json"
+endef
+
 define dockerhub_api_get_tags
-curl -fsSL \
+curl $(dockerhub_curl_headers) -fsSL \
 	"$(DOCKER_HUB_API_ENDPOINT)/namespaces/$(1)/repositories/$(2)/tags?page_size=100" \
 	| jq -c '[.results[] | select(.images[].architecture == "$(ARCH)")]'
 endef
@@ -18,8 +22,8 @@ for tag in $(2); do
 	tagFilters+=' | select(.name | contains("'"$${tag}"'") | not)'
 done
 jq -r '.[] | select(.images[].digest == "'"$(1)"'")
-	'"$${tagFilters}"'' \
-	< "$(3)" | jq -rs 'first | .name'
+	'"$${tagFilters}"' | .name' \
+	< "$(3)" | sort -Vr | head -n1
 endef
 
 define dockerhub_check_version
@@ -34,7 +38,7 @@ currentTag="$(2)"
 [ ! -z "$(3)" ] && referenceTag="$(3)" || referenceTag="latest"
 excludedTags=("$${referenceTag}")
 [ ! -z "$(4)" ] && excludedTags+=("$(4)")
-cache="$$( mktemp )"
+cache="$$( $(call mktemp,dockerhub) )"
 $(call dockerhub_api_get_tags,$${namespace},$${repository}) > "$${cache}"
 referenceTagDigest="$$( $(call dockerhub_get_reference_tag_image_digest,$${referenceTag},$${cache}) )"
 if [[ "$${referenceTagDigest}" == "null" ]]; then
