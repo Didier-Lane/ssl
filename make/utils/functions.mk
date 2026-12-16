@@ -35,3 +35,7 @@ endef
 define random_hash
 tr -dc 'a-zA-Z0-9\+\-\@\,\:\;\!\%\=' </dev/urandom | head -c 24
 endef
+
+define mktemp
+mktemp -t $(1).XXXXXXXXXX
+endef
