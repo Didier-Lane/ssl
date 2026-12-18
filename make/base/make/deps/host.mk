@@ -6,6 +6,10 @@ ifndef ARCH
 ARCH				!= uname -m
 endif
 
+ifndef NPROC
+NPROC				!= nproc
+endif
+
 ifeq (x86_64,$(ARCH))
 override	ARCH	= amd64
 endif
