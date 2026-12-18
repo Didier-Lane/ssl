@@ -6,11 +6,29 @@ define download
 curl -fSLo "$(2)" "$(1)"
 endef
 
+define normalize_sha3_digest
+sed -E 's/\([^\)]+\)= /:/g' | tr '[[:upper:]]' '[[:lower:]]'
+endef
+
 define checksum
 DIGEST="$(1)"
 ALG="$${DIGEST%:*}"
 HASH="$${DIGEST#*:}"
-echo "$${HASH}" "$(2)" | "$${ALG}sum" --check -
+case "$${ALG}" in
+	sha3-*)
+		digest="$$( openssl dgst "-$${ALG}" "$(2)" | $(normalize_sha3_digest) )"
+		if [[ "$${digest}" == "$${DIGEST}" ]]; then
+			echo "$(2): OK"
+		else
+			echo "$(2): FAILED"
+			echo "$${ALG}sum: WARNING: 1 computed checksum did NOT match"
+			exit 1
+		fi
+	;;
+	*)
+		echo "$${HASH}" "$(2)" | "$${ALG}sum" --check -
+	;;
+esac
 endef
 
 define executable

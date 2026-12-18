@@ -56,10 +56,28 @@ ifeq (,$(findstring host,$(DEPENDENCIES)))
 override DEPENDENCIES 	+= host
 endif
 
+# appends the dockerhub dependency to the list for compose if not present
+ifneq (,$(findstring compose,$(DEPENDENCIES)))
+ifeq (,$(findstring dockerhub,$(DEPENDENCIES)))
+override DEPENDENCIES 	+= dockerhub
+endif
+# appends the compose/build.mk makefile if a Dockerfile has been found
+ifneq (,$(shell find . -maxdepth 2 -type f -name 'Dockerfile*'))
+override DEPENDENCIES 	+= compose/build
+endif
+endif
+
 # appends the jq dependency to the list for github or dockerhub if not present
 ifneq (,$(firstword $(filter dockerhub github,$(DEPENDENCIES))))
 ifeq (,$(findstring jq,$(DEPENDENCIES)))
 override DEPENDENCIES 	+= jq
+endif
+endif
+
+# appends the github dependency to the list for jq or yq if not present
+ifneq (,$(firstword $(filter jq yq,$(DEPENDENCIES))))
+ifeq (,$(findstring github,$(DEPENDENCIES)))
+override DEPENDENCIES 	+= github
 endif
 endif
 
