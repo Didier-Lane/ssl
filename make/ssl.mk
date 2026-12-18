@@ -13,6 +13,30 @@ LOCALITY 			?= $(or $(LO),$(L),Paris)
 ORGANIZATION 		?= $(or $(OG),$(O),Local)
 ORGANIZATION_UNIT 	?= $(or $(OU),$(U),IT)
 
+KEY_USAGE			:= digitalSignature nonRepudiation keyEncipherment dataEncipherment
+EXTENDED_KEY_USAGE	:= serverAuth
+
+SUBJECT_ALT_NAMES	:= $(or $(ALT_NAMES),$(SAN))
+
+# https://web.mit.edu/kerberos/krb5-1.12/doc/admin/pkinit.html
+ifdef PKINIT
+ifndef REALM
+$(error REALM variable must be defined for PKINIT)
+endif
+KEY_USAGE			+= keyAgreement
+ifeq (kdc,$(PKINIT))
+EXTENDED_KEY_USAGE	+= 1.3.6.1.5.2.3.5
+SUBJECT_ALT_NAMES	+= otherName:1.3.6.1.5.2.2;SEQUENCE:kdc_princ_name
+endif
+ifeq (client,$(PKINIT))
+ifndef CLIENT
+$(error CLIENT variable must be defined for PKINIT=client)
+endif
+EXTENDED_KEY_USAGE	+= 1.3.6.1.5.2.3.4
+SUBJECT_ALT_NAMES	+= otherName:1.3.6.1.5.2.2;SEQUENCE:princ_name
+endif
+endif
+
 define gen_cert
 HASH="$$( echo "$(ALGORITHM)" | grep -Eo 'sha[0-9]+' )"
 CURVE="$$( echo "$(ALGORITHM)" | grep -Eo 'secp[0-9]+r1' )"
@@ -26,7 +50,7 @@ SERIAL="$(subst .crt,.srl,$(1))"
 KEY_AND_CERT="$(subst .crt,-key-and-crt.pem,$(1))"
 FULLCHAIN="$(subst .crt,.fullchain.crt,$(1))"
 IS_CA="$(4)"
-ALT_NAMES=($(foreach n,$(or $(SUBJECT_ALT_NAMES),$(ALT_NAMES),$(SAN)),'$(n)'))
+ALT_NAMES=($(foreach n,$(SUBJECT_ALT_NAMES),'$(n)'))
 CA_CERT="$(5)"
 CA_KEY="$$( echo "$${CA_CERT}" | sed 's/.crt/.key/' )"
 CA_SERIAL="$$( echo "$${CA_CERT}" | sed 's/.crt/.srl/' )"
@@ -34,7 +58,7 @@ CA_SERIAL="$$( echo "$${CA_CERT}" | sed 's/.crt/.srl/' )"
 title="Certificate"
 
 if [[ "$${IS_CA}" == "true" ]]; then
-	COMMON_NAME="$(or $(CA_COMMON_NAME),$(CA_NAME),$(CA_CN),$${COMMON_NAME})"
+	COMMON_NAME="$(or $(CA_COMMON_NAME),$(CA_NAME),$(CA_CN),$${COMMON_NAME} CA)"
 	title="Certification Authority"
 fi
 
@@ -92,22 +116,47 @@ if [ ! -f "$${CONFIG}" ]; then
 		keyUsage = critical, digitalSignature, cRLSign, keyCertSign
 		EOF
 	else
+		keyUsage="$$( echo "$(foreach u,$(KEY_USAGE),$(u),)" | sed 's/,$$//')"
+		extendedKeyUsage="$$( echo "$(foreach e,$(EXTENDED_KEY_USAGE),$(e),)" | sed 's/,$$//')"
 		cat <<EOF >> "$${CONFIG}"
 		basicConstraints = critical, CA:FALSE
-		keyUsage = digitalSignature, nonRepudiation, keyEncipherment, dataEncipherment
-		extendedKeyUsage = serverAuth
+		keyUsage = $${keyUsage}
+		extendedKeyUsage = $${extendedKeyUsage}
 		EOF
 		if [ "$${#ALT_NAMES[@]}" -gt 0 ]; then
-			DNS_NAMES=()
-			IP_ADDRS=()
+			DNS_NAMES=(); IP_ADDRS=(); EMAILS=(); URIS=()
+			RIDS=(); DIRS=(); OTHERS=()
 			for name in $${ALT_NAMES[@]}; do
-				if [[ "$$name" =~ '^[0-9\.]+$$' ]]; then
-					IP_ADDRS+=("$$name")
-				elif [[ "$$name" =~ '\:+' ]]; then
-					IP_ADDRS+=("$$name")
-				else
-					DNS_NAMES+=("$$name")
-				fi
+				case "$${name}" in
+					DNS:*)
+						DNS_NAMES+=("$${name/DNS:/}")
+					;;
+					IP:*)
+						IP_ADDRS+=("$${name/IP:/}")
+					;;
+					email:*)
+						EMAILS+=("$${name/email:/}")
+					;;
+					URI:*)
+						URIS+=("$${name/URI:/}")
+					;;
+					RID:*)
+						RIDS+=("$${name/RID:/}")
+					;;
+					dirName:*)
+						DIRS+=("$${name/dirName:/}")
+					;;
+					otherName:*)
+						OTHERS+=("$${name/otherName:/}")
+					;;
+					*)
+						if [[ "$$name" =~ '^[0-9\.\:]+$$' ]]; then
+							IP_ADDRS+=("$$name")
+						else
+							DNS_NAMES+=("$$name")
+						fi
+					;;
+				esac
 			done
 			cat << EOF >> "$${CONFIG}"
 			subjectAltName = @alt_names
@@ -123,6 +172,64 @@ if [ ! -f "$${CONFIG}" ]; then
 					echo "IP.$$i = $${IP_ADDRS[$$i]}" >> "$${CONFIG}"
 				done
 			fi
+			if [ "$${#EMAILS[@]}" -gt 0 ]; then
+				for i in {1..$${#EMAILS[@]}}; do
+					echo "email.$$i = $${EMAILS[$$i]}" >> "$${CONFIG}"
+				done
+			fi
+			if [ "$${#URIS[@]}" -gt 0 ]; then
+				for i in {1..$${#URIS[@]}}; do
+					echo "URI.$$i = $${URIS[$$i]}" >> "$${CONFIG}"
+				done
+			fi
+			if [ "$${#RIDS[@]}" -gt 0 ]; then
+				for i in {1..$${#RIDS[@]}}; do
+					echo "RID.$$i = $${RIDS[$$i]}" >> "$${CONFIG}"
+				done
+			fi
+			if [ "$${#DIRS[@]}" -gt 0 ]; then
+				for i in {1..$${#DIRS[@]}}; do
+					echo "dirName.$$i = $${DIRS[$$i]}" >> "$${CONFIG}"
+				done
+			fi
+			if [ "$${#OTHERS[@]}" -gt 0 ]; then
+				for i in {1..$${#OTHERS[@]}}; do
+					echo "otherName.$$i = $${OTHERS[$$i]}" >> "$${CONFIG}"
+				done
+			fi
+		fi
+		if [ ! -z "$(PKINIT)" ]; then
+			case "$(PKINIT)" in
+				kdc)
+					cat <<EOF >> "$${CONFIG}"
+					[kdc_princ_name]
+					realm=EXP:0,GeneralString:$(REALM)
+					principal_name=EXP:1,SEQUENCE:kdc_principal_seq
+
+					[kdc_principal_seq]
+					name_type=EXP:0,INTEGER:1
+					name_string=EXP:1,SEQUENCE:kdc_principals
+
+					[kdc_principals]
+					princ1=GeneralString:krbtgt
+					princ2=GeneralString:$(REALM)
+					EOF
+				;;
+				client)
+					cat <<EOF >> "$${CONFIG}"
+					[princ_name]
+					realm=EXP:0,GeneralString:$(REALM)
+					principal_name=EXP:1,SEQUENCE:principal_seq
+
+					[principal_seq]
+					name_type=EXP:0,INTEGER:1
+					name_string=EXP:1,SEQUENCE:principals
+
+					[principals]
+					princ1=GeneralString:$(CLIENT)
+					EOF
+				;;
+			esac
 		fi
 	fi
 fi
@@ -182,14 +289,10 @@ $(call message,📜,Displaying Certificate $(hl)$${CERTIFICATE}$(rs))
 openssl x509 -noout -text -in "$${CERTIFICATE}"
 endef
 
-$(SSL_DIR)/%/CA.crt: # 📜 Generates a self-signed certification authority certificate
+$(SSL_DIR)/%.CA.crt: # 📜 Generates a self-signed certification authority certificate
 	$(call gen_cert,$@,$(@D),$(*F),true)
 
 $(SSL_DIR)/%.crt: # 📜 Generates a self-signed certificate
-	if [[ "$(@D)" == "$(call path,$(SSL_DIR))" ]]; then
-		$(call message,⚠️ ,$(bold)Invalid certificate directory $(yellow)$(@D)$(rs) $(bold)it must be a $(underline)subfolder$(rs))
-		exit 1
-	fi
-	CA="$(call path,$(or $(CERT_AUTHORITY),$(AUTHORITY),$(CA),$(subst $(@F),CA.crt,$@)))"
+	CA="$(call path,$(or $(CERT_AUTHORITY),$(AUTHORITY),$(CA),$(subst $(@F),$(*F).CA.crt,$@)))"
 	$(MAKE) "$${CA}"
 	$(call gen_cert,$@,$(@D),$(*F),false,$${CA})
