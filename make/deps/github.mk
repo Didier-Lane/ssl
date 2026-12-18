@@ -21,6 +21,14 @@ define github_latest_release_url
 https://api.github.com/repos/$(1)/releases/latest
 endef
 
+define github_tags_url
+https://api.github.com/repos/$(1)/tags?per_page=100
+endef
+
+define github_package_versions_url
+https://api.github.com/orgs/$(1)/packages/container/$(2)/versions?per_page=100
+endef
+
 define github_latest_release
 $(call github_curl,$(call github_latest_release_url,$(1)))
 endef
@@ -31,6 +39,27 @@ endef
 
 define github_latest_tag
 $(call github_latest_release,$(1)) | $(github_jq_tag_name)
+endef
+
+define github_grep_link_header_url
+cat $(1) | { grep -Eo '^link: <(.*)>; rel="$(2)"' || true } | sed -E 's|.*<([^\<\>]+)>.*|\1|g'
+endef
+
+define github_grep_page_number
+echo "$(1)" | grep -Eo '\?page=([0-9]+)' | sed -E 's/([^0-9]+)//g'
+endef
+
+define github_clear_response_headers
+sed -Ei '/^[A-Za-z0-9]+/d' $(1)
+endef
+
+define github_jq_find_latest_tag
+[ ! -z "$(2)" ] && pattern="$(2)" || pattern="latest"
+jq -r 'first(.[] | select(.name | test("'"$${pattern}"'"))) | .name' < $(1)
+endef
+
+define github_jq_find_latest_container_tag
+jq -r '.[] | select(.metadata.container.tags[] | contains("latest")) | .metadata.container.tags[0]' < $(1)
 endef
 
 define github_check_release_version
@@ -52,27 +81,32 @@ fi
 rm "$${cache}"
 endef
 
+define github_check_tag_version
+cache="$$( $(call mktemp,github) )"
+url="$(call github_tags_url,$(1))"
+latest=""
+currentPage="1"
+while [ -z "$${latest}" ]; do
+	if [ "$${currentPage}" -gt 1 ]; then
+		$(call message,💡 ,Trying to find repository $(hl)$(1)$(rs) latest tag from page $(hl)$${currentPage}$(rs))
+	fi
+	$(call github_curl,"$${url}",--show-headers) > "$${cache}"
+	url="$$( $(call github_grep_link_header_url,$${cache},next) )"
+	$(call github_clear_response_headers,$${cache})
+	latest="$$( $(call github_jq_find_latest_tag,$${cache},$(3)) )"
+	((currentPage++))
+done
+if [ -z "$${latest}" ]; then
+	$(call message,⚠️ ,Could not find repository $(hl)$(1)$(rs) latest tag)
+elif [[ "$${latest}" == "$(2)" ]]; then
+	$(call message,✅,Repository $(hl)$(1)$(rs) is up to date with latest tag $(hl)$${latest}$(rs))
+else
+	$(call message,💡,Repository $(hl)$(1)$(rs) latest tag is $(hl)$${latest}$(rs))
+fi
+rm "$${cache}"
+endef
+
 ifdef GITHUB_TOKEN
-
-define github_package_versions_url
-https://api.github.com/orgs/$(1)/packages/container/$(2)/versions?per_page=100
-endef
-
-define github_grep_link_header_url
-cat $(1) | { grep -Eo '^link: <(.*)>; rel="$(2)"' || true } | sed -E 's|.*<([^\<\>]+)>.*|\1|g'
-endef
-
-define github_grep_page_number
-echo "$(1)" | grep -Eo '\?page=([0-9]+)' | sed -E 's/([^0-9]+)//g'
-endef
-
-define github_clear_response_headers
-sed -Ei '/^[A-Za-z0-9]+/d' $(1)
-endef
-
-define github_jq_find_latest_tag
-jq -r '.[] | select(.metadata.container.tags[] | contains("latest")) | .metadata.container.tags[0]' < $(1)
-endef
 
 define github_check_package_version
 cache="$$( $(call mktemp,github) )"
@@ -86,7 +120,7 @@ while [ -z "$${latest}" ]; do
 	$(call github_curl,"$${url}",--show-headers) > "$${cache}"
 	url="$$( $(call github_grep_link_header_url,$${cache},next) )"
 	$(call github_clear_response_headers,$${cache})
-	latest="$$( $(call github_jq_find_latest_tag,$${cache}) )"
+	latest="$$( $(call github_jq_find_latest_container_tag,$${cache}) )"
 	((currentPage++))
 done
 if [ -z "$${latest}" ]; then
