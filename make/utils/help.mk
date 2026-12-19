@@ -1,5 +1,3 @@
-.DEFAULT_GOAL := help
-
 ifndef HELP_HEADER
 define HELP_HEADER :=
 $(underline)Usage$(reset)

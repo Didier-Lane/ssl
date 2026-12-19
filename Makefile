@@ -51,30 +51,40 @@ ifneq (,$(DEPENDENCIES))
 # list of dependencies makefiles
 DEPS_MAKEFILES 			:= $(shell find ./make -type f -name '*.mk' -path '*/deps/*')
 
-# appends the host dependency to the list if not present
+# adds the host dependency
 ifeq (,$(findstring host,$(DEPENDENCIES)))
 override DEPENDENCIES 	+= host
 endif
 
-# appends the dockerhub dependency to the list for compose if not present
+# rules applied if the compose dependency is present
 ifneq (,$(findstring compose,$(DEPENDENCIES)))
-ifeq (,$(findstring dockerhub,$(DEPENDENCIES)))
-override DEPENDENCIES 	+= dockerhub
-endif
-# appends the compose/build.mk makefile if a Dockerfile has been found
+# adds the compose/build dependency if a Dockerfile has been found
+ifeq (,$(findstring compose/build,$(DEPENDENCIES)))
 ifneq (,$(shell find . -maxdepth 2 -type f -name 'Dockerfile*'))
 override DEPENDENCIES 	+= compose/build
 endif
 endif
+# adds the docker dependency
+ifeq (,$(findstring docker,$(DEPENDENCIES)))
+override DEPENDENCIES 	+= docker
+endif
+endif
 
-# appends the jq dependency to the list for github or dockerhub if not present
+# adds the dockerhub dependency for docker or compose
+ifneq (,$(firstword $(filter docker compose,$(DEPENDENCIES))))
+ifeq (,$(findstring dockerhub,$(DEPENDENCIES)))
+override DEPENDENCIES 	+= dockerhub
+endif
+endif
+
+# adds the jq dependency for github or dockerhub
 ifneq (,$(firstword $(filter dockerhub github,$(DEPENDENCIES))))
 ifeq (,$(findstring jq,$(DEPENDENCIES)))
 override DEPENDENCIES 	+= jq
 endif
 endif
 
-# appends the github dependency to the list for jq or yq if not present
+# adds the github dependency for jq or yq
 ifneq (,$(firstword $(filter jq yq,$(DEPENDENCIES))))
 ifeq (,$(findstring github,$(DEPENDENCIES)))
 override DEPENDENCIES 	+= github
