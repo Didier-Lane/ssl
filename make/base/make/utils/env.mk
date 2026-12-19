@@ -6,6 +6,3 @@ endef
 	for v in $(foreach v,$(shell $(env_vars)),$(v)="$($(v))"); do
 		echo "$${v}" >> .env
 	done
-
-.DEFAULT: .env
-	$(MAKE) $(.DEFAULT_GOAL)
