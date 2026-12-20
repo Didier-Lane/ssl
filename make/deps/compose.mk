@@ -16,15 +16,15 @@ RESTART_POLICY			?= unless-stopped
 
 .PHONY: config
 config: $(COMPOSE_CONFIG_PREREQUISITES) # 🐋 Renders the Docker Compose file
-	docker compose config
+	docker compose config $(COMPOSE_CONFIG_ARGS)
 
 .PHONY: up
 up: $(COMPOSE_UP_PREREQUISITES) # 🐋 Runs The Docker container(s)
-	docker compose up --detach
+	docker compose up --detach $(COMPOSE_UP_ARGS)
 
 .PHONY: down
 down: $(COMPOSE_DOWN_PREREQUISITES) # 🐋 Stops and removes Docker container(s)
-	docker compose down $(ARGS)
+	docker compose down $(COMPOSE_DOWN_ARGS) $(ARGS)
 
 .PHONY: destroy
 destroy: # 🐋 Stops and removes The Docker container(s) and volume(s)
