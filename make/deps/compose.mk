@@ -1,6 +1,15 @@
 COMPOSE_PROJECT_NAME	?= $(shell basename $(CURDIR))
 
-COMPOSE_FILE			?= compose.yaml
+COMPOSE_FILE			?= $(shell $(resolve_compose_file))
+
+define resolve_compose_file
+find . -maxdepth 2 \
+	-name 'compose*.yaml' \
+	-or \( -path './compose*' -and -name '*.yaml' \) \
+	| sort -d \
+	| tr '\n' ':' \
+	| sed 's/:$$//'
+endef
 
 # Docker container restart policy
 RESTART_POLICY			?= unless-stopped
