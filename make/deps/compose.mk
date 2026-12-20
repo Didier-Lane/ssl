@@ -1,6 +1,7 @@
+COMPOSE_FILE			?= compose.yaml
+
 # Docker container restart policy
 RESTART_POLICY			?= unless-stopped
-
 
 .PHONY: config
 config: $(COMPOSE_CONFIG_PREREQUISITES) # 🐋 Renders the Docker Compose file
