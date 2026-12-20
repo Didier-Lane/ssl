@@ -1,3 +1,5 @@
+COMPOSE_PROJECT_NAME	?= $(shell basename $(CURDIR))
+
 COMPOSE_FILE			?= compose.yaml
 
 # Docker container restart policy
