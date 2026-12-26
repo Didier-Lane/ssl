@@ -1,5 +1,5 @@
 SSL_DIR 			?= ~/.ssl
-TLS_ALGORITHMS		:= ecdsa_secp256r1_sha256 ecdsa_secp384r1_sha384
+TLS_ALGORITHMS		?= $(shell openssl list -tls-signature-algorithms -tls1_3 | tr ':' '\s' | grep -E 'ecdsa_secp|mldsa')
 ALGORITHM			:= $(or $(ALG),$(A),ecdsa_secp384r1_sha384)
 
 ifeq ($(filter $(ALGORITHM),$(TLS_ALGORITHMS)),)
@@ -38,8 +38,10 @@ endif
 endif
 
 define gen_cert
-HASH="$$( echo "$(ALGORITHM)" | grep -Eo 'sha[0-9]+' )"
-CURVE="$$( echo "$(ALGORITHM)" | grep -Eo 'secp[0-9]+r1' )"
+if [ "$(ALGORITHM)" = "ecdsa_secp*" ]; then
+	HASH="$$( echo "$(ALGORITHM)" | grep -Eo 'sha[0-9]+')"
+	CURVE="$$( echo "$(ALGORITHM)" | grep -Eo 'secp[0-9]+r1')"
+fi
 CERTIFICATE="$(1)"
 DIRECTORY="$(2)"
 COMMON_NAME="$(or $(COMMON_NAME),$(CNAME),$(CN),$(3))"
@@ -96,7 +98,7 @@ if [ ! -f "$${CONFIG}" ]; then
 	[ req ]
 	default_bits       = 4096
 	prompt             = no
-	default_md         = $${HASH}
+	default_md         = $${HASH:-256}
 	req_extensions     = v3_req
 	distinguished_name = dn
 	[ dn ]
@@ -236,13 +238,22 @@ fi
 
 if [ ! -f "$${KEY}" ]; then
 	$(call message,📜,Creating Private Key $(hl)$${KEY}$(rs))
-	openssl ecparam -genkey -name "$${CURVE}" -out "$${KEY}"
+	case $(ALGORITHM) in
+		ecdsa_secp*)
+			openssl ecparam -genkey -name "$${CURVE}" -out "$${KEY}"
+		;;
+		*)
+			openssl genpkey -algorithm $(ALGORITHM) -out "$${KEY}"
+		;;
+	esac
+
 fi
 
 if [ ! -f "$${REQUEST}" ]; then
 	$(call message,📜,Creating Signing Request $(hl)$${REQUEST}$(rs))
+	[ -z "$${HASH:-}" ] && args=() || args=("-$${HASH:-}")
 	openssl req -new \
-		"-$${HASH}" \
+		"$${args[@]}" \
 		-key "$${KEY}" \
 		-config "$${CONFIG}" \
 		-out "$${REQUEST}"
@@ -255,8 +266,9 @@ if [ ! -f "$${CERTIFICATE}" ]; then
 	else
 		params=(-CA "$${CA_CERT}" -CAkey "$${CA_KEY}" -CAserial "$${CA_SERIAL}")
 	fi
+	[ -z "$${HASH:-}" ] && args=() || args=("-$${HASH:-}")
 	openssl x509 -req \
-		"-$${HASH}" \
+		"$${args[@]}" \
 		-days "$(REQ_DAYS)" \
 		-in "$${REQUEST}" \
 		-extensions v3_req \
@@ -288,6 +300,10 @@ fi
 $(call message,📜,Displaying Certificate $(hl)$${CERTIFICATE}$(rs))
 openssl x509 -noout -text -in "$${CERTIFICATE}"
 endef
+
+.PHONY: algorithms
+algorithms: # 📜 Displays available TLS signature algorithms
+	echo "$(TLS_ALGORITHMS)" | tr ' ' '\n'
 
 $(SSL_DIR)/%.CA.crt: # 📜 Generates a self-signed certification authority certificate
 	$(call gen_cert,$@,$(@D),$(*F),true)
