@@ -26,6 +26,13 @@ endif
 
 .SHELLFLAGS += -c
 
+# the absolute path of the make directory in git subtree context
+BASE_DIRECTORY			:= $(realpath $(subst Makefile,,$(lastword $(MAKEFILE_LIST))))
+
+ifeq (,$(BASE_DIRECTORY))
+override BASE_DIRECTORY	:= .
+endif
+
 # includes working copy environment variables
 -include .env
 
@@ -46,7 +53,7 @@ INCLUDED_MAKEFILES		:= $(shell find ./make -type f -name '*.mk' -not -path '*/de
 DEPENDENCIES			?= $(DEPS)
 
 define resolve_dependency_depends
-{ grep -Eo '^#\s+depends:\s+(.*)$$' ./make/deps/$(1).mk || true } | sed -E 's/^#\s+depends:\s+(.*)$$/\1/g'
+{ grep -Eo '^#\s+depends:\s+(.*)$$' $(BASE_DIRECTORY)/make/deps/$(1).mk || true } | sed -E 's/^#\s+depends:\s+(.*)$$/\1/g'
 endef
 
 define resolve_dependencies
