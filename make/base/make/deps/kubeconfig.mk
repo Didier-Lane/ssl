@@ -1,0 +1,1 @@
+KUBECONFIG					?= $(HOME)/.kube/config

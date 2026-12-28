@@ -1,4 +1,21 @@
+# depends: host jq
 GITHUB_API_VERSION				:= 2026-03-10
+
+define github_repo_url
+printf "https://github.com/%s" "$(1)"
+endef
+
+define github_download_url
+printf "$$( $(call github_repo_url,$(1)) )/releases/download/%s" "$(2)"
+endef
+
+define github_asset_url
+printf "$$( $(call github_download_url,$(1),$(2)) )/%s" "$(3)"
+endef
+
+define github_release_install
+$(call release_install,$(1),$(2),$(shell $(call github_asset_url,$(1),$(2),$(3))),$(4),$(5))
+endef
 
 define github_curl_request_headers
 --header "Accept: application/vnd.github+json" \
@@ -71,8 +88,9 @@ if [[ "$${latest}" == "$(2)" ]]; then
 else
 	$(call message,💡,Repository $(hl)$(1)$(rs) new version is $(hl)$${latest}$(rs))
 	if [ ! -z "$(3)" ]; then
-		assets=($$( jq -r '.assets[] | select(.name | contains("$(3)") ) | .name' < "$${cache}" ))
-		for asset in $${assets}; do
+		for asset in $(3); do
+			[[ ! -z "$(4)" ]] && version="$$( echo "$${latest}" | sed -E '$(4)' )" || version="$${latest}"
+			[[ "$${asset}" =~ \%s ]] && asset="$$( printf "$${asset}" "$${version}" )"
 			digest="$$( jq -r '.assets[] | select(.name == "'"$${asset}"'") | .digest' < "$${cache}" )"
 			$(call message,📦,Asset $(hl)$${asset}$(rs) digest is $(hl)$${digest}$(rs))
 		done

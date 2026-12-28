@@ -20,5 +20,13 @@ ifneq (,$(findstring ~,$(BIN_DIR)))
 override BIN_DIR	:= $(call path,$(BIN_DIR))
 endif
 
+define host_os_capitalized
+echo "$(OS)" | sed "s/./\U&/"
+endef
+
+define host_architecture_bits
+echo "$(ARCH)" | grep -o "64" || echo "32"
+endef
+
 $(BIN_DIR):
 	mkdir -p "$(BIN_DIR)"

@@ -1,3 +1,4 @@
+# depends: docker
 COMPOSE_PROJECT_NAME	?= $(shell basename $(CURDIR))
 
 COMPOSE_FILE			?= $(shell $(resolve_compose_file))

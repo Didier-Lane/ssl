@@ -1,3 +1,4 @@
+# depends: host jq
 DOCKER_HUB_API_ENDPOINT	:= https://hub.docker.com/v2
 
 define dockerhub_curl_headers

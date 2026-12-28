@@ -45,56 +45,79 @@ INCLUDED_MAKEFILES		:= $(shell find ./make -type f -name '*.mk' -not -path '*/de
 # list of dependencies required by the project
 DEPENDENCIES			?= $(DEPS)
 
+define resolve_dependency_depends
+{ grep -Eo '^#\s+depends:\s+(.*)$$' ./make/deps/$(1).mk || true } | sed -E 's/^#\s+depends:\s+(.*)$$/\1/g'
+endef
+
+define resolve_dependencies
+function in_array() {
+	local target=$$1 item
+	shift
+	for item in "$$@"; do
+		[[ "$${item}" == "$${target}" ]] && return 0
+	done
+	return 1
+}
+toParse=($(1))
+deps=()
+while [ $${#toParse[@]} -gt 0 ]; do
+	dep="$${toParse[1]}"
+	unset 'toParse[1]'
+	toParse=($${toParse[@]})
+	if ! in_array "$${dep}" "$${deps[@]}"; then
+		deps+=("$${dep}")
+	fi
+	for d in $$( $(call resolve_dependency_depends,$${dep}) ); do
+		if ! in_array "$${d}" "$${deps[@]}"; then
+			toParse+=("$${d}")
+		fi
+	done
+done
+echo "$${deps[@]}" | tr ' ' '\n' | sort -du
+endef
+
 # implements dependencies
 ifneq (,$(DEPENDENCIES))
 
 # list of dependencies makefiles
-DEPS_MAKEFILES 			:= $(shell find ./make -type f -name '*.mk' -path '*/deps/*')
+DEPS_MAKEFILES 			:= $(shell find ./make -type f -name '*.mk' -path '*/deps/*' | sort)
 
-# adds the host dependency
-ifeq (,$(findstring host,$(DEPENDENCIES)))
-override DEPENDENCIES 	+= host
-endif
+# override dependencies before the .env file exists
+ifeq (,$(wildcard .env))
 
-# rules applied if the compose dependency is present
-ifneq (,$(findstring compose,$(DEPENDENCIES)))
+# adds all dependencies
+ifeq (ALL,$(DEPENDENCIES))
+
+override DEPENDENCIES 	:= $(foreach d,$(DEPS_MAKEFILES),$(subst ./make/deps/,,$(subst .mk,,$(d))))
+
+# manage dependencies
+else
+
 # adds the compose/build dependency if a Dockerfile has been found
+ifneq (,$(findstring compose,$(DEPENDENCIES)))
 ifeq (,$(findstring compose/build,$(DEPENDENCIES)))
 ifneq (,$(shell find . -maxdepth 2 -type f -name 'Dockerfile*'))
 override DEPENDENCIES 	+= compose/build
 endif
 endif
-# adds the docker dependency
-ifeq (,$(findstring docker,$(DEPENDENCIES)))
-override DEPENDENCIES 	+= docker
-endif
 endif
 
-# adds the dockerhub dependency for docker or compose
-ifneq (,$(firstword $(filter docker compose,$(DEPENDENCIES))))
-ifeq (,$(findstring dockerhub,$(DEPENDENCIES)))
-override DEPENDENCIES 	+= dockerhub
-endif
-endif
+# resolves inter dependencies
+override DEPENDENCIES 	:= $(strip $(shell $(call resolve_dependencies,$(DEPENDENCIES))))
 
-# adds the jq dependency for github or dockerhub
-ifneq (,$(firstword $(filter dockerhub github,$(DEPENDENCIES))))
-ifeq (,$(findstring jq,$(DEPENDENCIES)))
-override DEPENDENCIES 	+= jq
 endif
-endif
+# end of manage dependencies
 
-# adds the github dependency for jq or yq
-ifneq (,$(firstword $(filter jq yq,$(DEPENDENCIES))))
-ifeq (,$(findstring github,$(DEPENDENCIES)))
-override DEPENDENCIES 	+= github
 endif
-endif
+# end of wildcard .env
 
 # appends selected dependencies makefiles to the include list
 INCLUDED_MAKEFILES		+= $(filter $(foreach dep,$(DEPENDENCIES),%/deps/$(dep).mk),$(DEPS_MAKEFILES))
 
 endif
+
+# initiliaze check targets
+CHECK_TARGETS			:=
 
 # includes sub makefiles from the "make" directory
 -include $(INCLUDED_MAKEFILES)

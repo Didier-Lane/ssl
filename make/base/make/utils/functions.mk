@@ -36,9 +36,10 @@ chmod +x "$(1)"
 endef
 
 define extract
+[ !  -z "$(2)" ] && args=("$(2)") || args=()
 case "$$( file --brief --mime-type "$(1)" )" in
-	*/x-bzip2|*/gzip|*/x-xz) tar -C "$(dir $(1))" -xf "$(1)";;
-	*/zip) unzip -d "$(dir $(1))" "$(1)";;
+	*/x-bzip2|*/gzip|*/x-xz) tar -C "$(dir $(1))" -xf "$(1)" $${args[@]};;
+	*/zip) unzip -d "$(dir $(1))" "$(1)" "$(2)" $${args[@]};;
 esac
 endef
 
