@@ -1,17 +1,22 @@
+# depends: host jq check github
 YQ_REPOSITORY	:= mikefarah/yq
-YQ_VERSION		:= v4.54.3
-YQ_DIGEST		:= sha256:129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
+YQ_VERSION		:= v4.55.1
+YQ_DIGEST		:= sha256:6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9
 YQ_ASSET		:= yq_$(OS)_$(ARCH)
-YQ_DOWNLOAD_URL	:= https://github.com/$(YQ_REPOSITORY)/releases/download/$(YQ_VERSION)/$(YQ_ASSET)
 YQ_BIN			:= $(BIN_DIR)/yq
 
-$(YQ_BIN): $(BIN_DIR)
-	if [[ ! -f "$(YQ_BIN)" ]] || [[ "$$( yq --version | grep -Eo 'v([0-9\.]+)$$' )" != "$(YQ_VERSION)" ]]; then
-		$(call release_install,YQ,$(YQ_VERSION),$(YQ_DOWNLOAD_URL),$(YQ_DIGEST),$(YQ_BIN))
-	fi
+CHECK_TARGETS 	+= yq/check
+
+define yq_current_version
+yq --version | grep -Eo 'v([0-9\.]+)$$'
+endef
 
 .PHONY: yq
-yq: $(YQ_BIN)
+yq: $(BIN_DIR)
+	if [[ ! -f "$(YQ_BIN)" ]] \
+		|| [[ "$$( $(yq_current_version) )" != "$(YQ_VERSION)" ]]; then
+		$(call github_release_install,$(YQ_REPOSITORY),$(YQ_VERSION),$(YQ_ASSET),$(YQ_DIGEST),$(YQ_BIN))
+	fi
 
 .PHONY: yq/check
 yq/check: jq
