@@ -38,10 +38,8 @@ endif
 endif
 
 define gen_cert
-if [ "$(ALGORITHM)" = "ecdsa_secp*" ]; then
-	HASH="$$( echo "$(ALGORITHM)" | grep -Eo 'sha[0-9]+')"
-	CURVE="$$( echo "$(ALGORITHM)" | grep -Eo 'secp[0-9]+r1')"
-fi
+HASH="$$( echo "$(ALGORITHM)" | grep -Eo 'sha[0-9]+' || true )"
+CURVE="$$( echo "$(ALGORITHM)" | grep -Eo 'secp[0-9]+r1' || true )"
 CERTIFICATE="$(1)"
 DIRECTORY="$(2)"
 COMMON_NAME="$(or $(COMMON_NAME),$(CNAME),$(CN),$(3))"
